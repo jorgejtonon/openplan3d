@@ -1,5 +1,5 @@
 import type { TranslationKey } from '$lib/i18n';
-import { formatLength, formatLengthPrecise, type ProjectSettings } from '$lib/stores/settings';
+import { currentLengthStyle, formatLength, formatLengthPrecise, type ProjectSettings } from '$lib/stores/settings';
 import { SNAP } from '$lib/utils/canvasInteraction';
 
 /**
@@ -9,7 +9,8 @@ import { SNAP } from '$lib/utils/canvasInteraction';
  * an inch (25 cm reads 9.8") instead of rounding to a whole inch the plan does not snap to.
  */
 export function snapStepLabel(stepCm: number, units: ProjectSettings['units']): string {
-  return units === 'imperial' ? formatLengthPrecise(stepCm, units) : formatLength(stepCm, units);
+  // Grid steps read best in centimetres (25 cm), whatever unit the plan's dimensions use.
+  return units === 'imperial' ? formatLengthPrecise(stepCm, units) : formatLength(stepCm, units, { ...currentLengthStyle(), unit: 'auto', comma: false });
 }
 
 export interface SnapStatus { label: string; title: string; pressed: boolean }
