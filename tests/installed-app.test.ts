@@ -3,6 +3,7 @@ import { get } from 'svelte/store';
 import { readFileSync } from 'node:fs';
 import { installPrompt, listenForInstallPrompt, promptInstall, type InstallPromptEvent } from '$lib/stores/installPrompt';
 import { nativeFileName } from '$lib/native/appBridge';
+import { isDesktopApp, onLaunchFiles, pickLaunchFile } from '$lib/native/launchFiles';
 
 describe('installable app', () => {
   it('declares a home-screen app that opens standalone with maskable icons', () => {
@@ -13,6 +14,18 @@ describe('installable app', () => {
     expect(manifest.icons.some((i: { sizes: string }) => i.sizes === '192x192')).toBe(true);
     const html = readFileSync('src/app.html', 'utf8');
     expect(html).toContain('href="%sveltekit.assets%/manifest.webmanifest"');
+  });
+
+  it('keeps the Windows window buttons off the toolbar and opens drawings and projects from the computer', () => {
+    const manifest = JSON.parse(readFileSync('static/manifest.webmanifest', 'utf8'));
+    // window-controls-overlay would draw minimize/maximize/close over the top-right buttons (Save, Export).
+    expect(JSON.stringify(manifest.display_override ?? [])).not.toContain('window-controls-overlay');
+    const handlers = manifest.file_handlers as { action: string; accept: Record<string, string[]> }[];
+    const target = (ext: string) => handlers.find(h => Object.values(h.accept).some(list => list.includes(ext)))?.action;
+    expect(target('.dwg')).toBe('./cad/');
+    expect(target('.dxf')).toBe('./cad/');
+    expect(target('.json')).toBe('./');
+    expect(readFileSync('cad/index.html', 'utf8')).toContain('href="../manifest.webmanifest"');
   });
 
   it('keeps the browser install offer for our button and shows it once', async () => {
@@ -73,5 +86,50 @@ describe('Android download interception', () => {
     external.href = 'https://example.com/guide';
     external.click();
     expect(external.clicked).toBe(1); // Ordinary links keep working.
+  });
+});
+
+describe('files opened from the computer', () => {
+  const dwg = () => new File(['AC1032'], 'Planta.DWG');
+  const json = () => new File(['{}'], 'casa.json');
+
+  it('reads the files the installed web app was launched with', async () => {
+    let consumer: ((params: unknown) => Promise<void>) | undefined;
+    const scope = { launchQueue: { setConsumer: (c: typeof consumer) => { consumer = c; } } };
+    const got: File[][] = [];
+    onLaunchFiles(files => got.push(files), scope);
+    await consumer!({ files: [{ getFile: async () => json() }, { getFile: async () => { throw new Error('gone'); } }, { getFile: async () => dwg() }] });
+    await consumer!({ files: [] });
+    expect(got.map(list => list.map(f => f.name))).toEqual([['casa.json', 'Planta.DWG']]);
+    expect(isDesktopApp(scope)).toBe(false);
+  });
+
+  it('reads the files the Windows desktop app was opened with, now and later', async () => {
+    let send: ((files: { name: string; data: Uint8Array }[]) => void) | undefined;
+    const launchQueue = { setConsumer: vi.fn() };
+    const scope = { op3dDesktop: { onOpenFiles: (cb: typeof send) => { send = cb; } }, launchQueue };
+    const got: File[][] = [];
+    onLaunchFiles(files => got.push(files), scope);
+    send!([{ name: 'Planta.dxf', data: new TextEncoder().encode('0\nEOF\n') }]);
+    send!([]);
+    expect(got).toHaveLength(1);
+    expect(got[0][0].name).toBe('Planta.dxf');
+    expect(await got[0][0].text()).toBe('0\nEOF\n');
+    expect(launchQueue.setConsumer).not.toHaveBeenCalled(); // One source only, so no file opens twice.
+    expect(isDesktopApp(scope)).toBe(true);
+  });
+
+  it('does nothing in a browser that cannot open files from the computer', () => {
+    const consumer = vi.fn();
+    onLaunchFiles(consumer, {});
+    expect(consumer).not.toHaveBeenCalled();
+    expect(isDesktopApp({})).toBe(false);
+  });
+
+  it('picks the drawing or the project among several files', () => {
+    expect(pickLaunchFile([json(), dwg()], ['.dwg', '.dxf'])?.name).toBe('Planta.DWG');
+    expect(pickLaunchFile([dwg(), json()], ['.json'])?.name).toBe('casa.json');
+    expect(pickLaunchFile([json()], ['.dwg'])?.name).toBe('casa.json');
+    expect(pickLaunchFile([], ['.dwg'])).toBeUndefined();
   });
 });

@@ -1,0 +1,51 @@
+{
+  "name": "openplan3d-desktop",
+  "productName": "OpenPlan3D",
+  "version": "0.9.0",
+  "description": "OpenPlan3D para Windows: plantas 2D/3D e visualizador DWG/DXF, sem internet",
+  "author": "theLodgeStudio",
+  "license": "MIT",
+  "repository": { "type": "git", "url": "https://github.com/jorgejtonon/openplan3d.git" },
+  "private": true,
+  "main": "main.cjs",
+  "scripts": {
+    "test": "node --test \"test/*.test.cjs\"",
+    "start": "electron .",
+    "predist": "node -e \"const fs = require('fs'); fs.mkdirSync('build', { recursive: true }); fs.copyFileSync('../static/icons/icon-512.png', 'build/icon.png')\"",
+    "dist": "electron-builder --win nsis --x64 --publish never"
+  },
+  "devDependencies": {
+    "electron": "45.2.3",
+    "electron-builder": "26.18.1"
+  },
+  "build": {
+    "appId": "io.github.jorgejtonon.openplan3d",
+    "productName": "OpenPlan3D",
+    "executableName": "OpenPlan3D",
+    "copyright": "MIT License, theLodgeStudio",
+    "directories": { "output": "dist", "buildResources": "build" },
+    "files": ["main.cjs", "preload.cjs", "paths.cjs", "package.json", "app/**/*"],
+    "asar": true,
+    "win": {
+      "target": [{ "target": "nsis", "arch": ["x64"] }],
+      "icon": "build/icon.png",
+      "artifactName": "OpenPlan3D-Setup-${version}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "OpenPlan3D",
+      "installerLanguages": ["pt_BR"],
+      "language": "1046",
+      "deleteAppDataOnUninstall": false,
+      "include": "installer.nsh"
+    },
+    "fileAssociations": [
+      { "ext": "dwg", "name": "OpenPlan3D.dwg", "description": "Desenho DWG", "role": "Editor" },
+      { "ext": "dxf", "name": "OpenPlan3D.dxf", "description": "Desenho DXF", "role": "Editor" }
+    ]
+  }
+}

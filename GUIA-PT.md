@@ -96,11 +96,39 @@ A cada envio para `main`, o workflow **Gerar APK Android** compila o app e publi
 
 > O VR imersivo WebXR (Meta Quest) funciona no navegador, não dentro do APK. No celular com óculos tipo Cardboard, os dois funcionam.
 
+## Aplicativo para Windows (10 e 11)
+
+### Opção A — Instalar pelo Edge ou Chrome (atualiza sozinho)
+1. Abra `https://<seu-usuario>.github.io/openplan3d/` no **Edge** ou no **Chrome** do computador.
+2. Clique em **Instalar aplicativo** (botão azul) ou no ícone de instalar na barra de endereço (Edge: **⋯ → Aplicativos → Instalar este site como aplicativo**).
+3. O OpenPlan3D ganha atalho no menu Iniciar, abre em janela própria e **funciona sem internet** depois da primeira abertura. Quando o site é publicado de novo, o app baixa a versão nova sozinho se houver internet (às vezes ela aparece só na segunda abertura).
+4. **Abrir com dois cliques:** o app instalado se registra para `.dwg` e `.dxf` (abrem no visualizador DWG/DXF) e aparece em **Abrir com** para `.json` (o projeto abre direto no editor; um backup da biblioteca abre em **Restaurar backup da biblioteca**). Na primeira vez, o navegador pergunta se o app pode abrir o arquivo: escolha **Permitir**. Para o `.dwg` abrir sempre no OpenPlan3D: clique com o botão direito no arquivo → **Abrir com → Escolher outro aplicativo → OpenPlan3D → Sempre**.
+
+### Opção B — Instalador `.exe` (programa do Windows, não depende do navegador)
+A cada envio para `main`, o workflow **Gerar instalador Windows** compila o programa (Electron), abre nele um DXF e um projeto de teste e publica em **Releases** com o nome **OpenPlan3D Windows 1.0.N**. Lista das versões para Windows: `https://github.com/<seu-usuario>/openplan3d/releases?q=windows`
+
+1. Baixe `OpenPlan3D-Setup.exe` da versão mais recente e abra.
+2. O instalador não tem assinatura digital paga. Se aparecer **"O Windows protegeu o computador"**, clique em **Mais informações → Executar assim mesmo**.
+3. Escolha a pasta (padrão: só para o seu usuário, sem pedir senha de administrador). O instalador cria atalhos na Área de Trabalho e no menu Iniciar.
+4. `.dwg` e `.dxf` passam a abrir no OpenPlan3D com dois cliques (se o Windows perguntar qual programa usar, escolha OpenPlan3D). Projetos `.json` aparecem em **Abrir com → OpenPlan3D**, sem tirar o `.json` do Bloco de Notas.
+5. Salvar, exportar PDF/DXF/DWG e plotar abrem a janela **Salvar como** do Windows.
+6. Atalhos: **F11** tela cheia, **Ctrl + / Ctrl −** zoom da janela, **Ctrl 0** zoom normal, **F5** recarregar.
+7. Para atualizar, baixe e instale a versão nova por cima: os projetos continuam.
+
+### Onde ficam os projetos
+Cada forma de abrir guarda os projetos no próprio lugar: o site no navegador, o app instalado pelo Edge/Chrome e o programa `.exe` **não enxergam os projetos uns dos outros**. Para levar os projetos de um para outro:
+1. No lugar de origem, na tela de projetos, clique em **Baixar backup da biblioteca**.
+2. No lugar de destino, clique em **Restaurar backup da biblioteca** (ou abra o arquivo `.json` do backup com **Abrir com → OpenPlan3D**) e confirme **Restaurar como cópias**.
+
+O mesmo vale para os backups dos projetos migrados do Planner 5D: restaure cada arquivo de backup no app que você for usar no computador.
+
+> O VR imersivo (WebXR) precisa de navegador; no `.exe` use o celular ou o Quest. A tela de projetos, o editor 2D/3D, a prancha técnica e o visualizador DWG/DXF funcionam iguais nas três formas.
+
 ## Publicar no GitHub Pages (grátis)
 1. Crie um repositório no GitHub (por exemplo, `openplan3d`) e envie este código para a branch `main`.
 2. No repositório: **Settings → Pages → Build and deployment → Source: GitHub Actions**.
 3. A cada envio para `main`, o workflow **Publicar no GitHub Pages** roda os testes e publica em `https://<seu-usuario>.github.io/openplan3d/`.
-4. No mesmo envio, o workflow **Gerar APK Android** publica o APK em Releases.
+4. No mesmo envio, o workflow **Gerar APK Android** publica o APK em Releases, e o workflow **Gerar instalador Windows** publica o `OpenPlan3D-Setup.exe`.
 
 O endereço é HTTPS, necessário para o giroscópio, a tela cheia e o WebXR funcionarem no celular.
 
@@ -112,6 +140,11 @@ npm test               # testes
 npm run build:dwg      # gravador DWG em WebAssembly (precisa de Rust + wasm32 + wasm-bindgen; opcional)
 npm run build:cad      # visualizador DWG/DXF (gera static/cad; rode antes do build do site)
 STATIC_SITE=1 VITE_STATIC_SITE=1 NODE_ENV=production npx vite build   # site estático em ./site
+
+# Programa para Windows (Electron), a partir do site gerado com BASE_PATH vazio:
+STATIC_SITE=1 VITE_STATIC_SITE=1 BASE_PATH='' NODE_ENV=production npx vite build
+rm -rf desktop/app && cp -r site desktop/app
+cd desktop && npm ci && npm test && npm start     # abre o programa; num Windows: npm run dist gera o .exe
 ```
 
 ## Observações

@@ -14,6 +14,10 @@
   import ProjectPackageDialog from '$lib/components/ProjectPackageDialog.svelte';
   import LibraryStorageNote from '$lib/components/LibraryStorageNote.svelte';
   import ProjectActionsMenu from '$lib/components/ProjectActionsMenu.svelte';
+  import ImportError from '$lib/components/ImportError.svelte';
+  import { isLibraryBackup } from '$lib/services/libraryRestore';
+  import { isRoomPlanJson } from '$lib/utils/roomplanValidation';
+  import { onLaunchFiles, pickLaunchFile } from '$lib/native/launchFiles';
   import { houseTemplates } from '$lib/utils/houseTemplates';
 
   const openingLifetime = new AbortController();
@@ -66,11 +70,35 @@
     libraryError = null;
   }
 
+  /** A file Windows asked the app to open (double click or "Open with"). */
+  let launched = false;
+  let launchError = $state<string | null>(null);
+
+  async function openLaunched(file: File) {
+    launched = true; showWelcome = false; launchError = null;
+    try {
+      const data = JSON.parse(await file.text());
+      // A library backup holds every project: Restore previews it and adds them as copies.
+      if (isLibraryBackup(data)) { openRestore(file); return; }
+      const project = await openProject(async () => isRoomPlanJson(data)
+        ? (await import('$lib/utils/roomplanImport')).createProjectFromRoomPlan(data, (await import('$lib/utils/interchange')).interchangeProjectName(data, file.name.replace(/\.json$/i, '')))
+        : data, 'import', openingLifetime.signal);
+      if (project) goto(`${base}/editor?id=${encodeURIComponent(project.id)}`);
+    } catch (error) {
+      const message = error instanceof Error && !(error instanceof SyntaxError) ? error.message : $t('welcome.fileFailed');
+      launchError = message.includes('No project was imported.') ? message : `${message} ${$t('welcome.noImport')}`;
+    }
+  }
+
   onMount(() => {
+    onLaunchFiles(files => {
+      const file = pickLaunchFile(files, ['.json']);
+      if (file) void openLaunched(file);
+    });
     void withLibraryError(async () => {
       await refreshProjects();
       const seen = localStorage.getItem('hasSeenWelcome');
-      if (!seen && projects.length === 0) {
+      if (!seen && projects.length === 0 && !launched) {
         showWelcome = true;
       }
     });
@@ -163,6 +191,7 @@
   <WelcomeScreen onRestoreLibrary={openRestore} onImportPackage={openPackage} onDismiss={() => { showWelcome = false; void withLibraryError(refreshProjects); }} />
 {/if}
 
+{#if launchError}<ImportError title={$t('welcome.openFailed')} message={launchError} onDismiss={() => launchError = null} />{/if}
 {#if restoreOpen}<LibraryRestoreDialog file={restoreFile} onclose={() => restoreOpen = false} onrestored={afterRestore} />{/if}
 {#if packageOpen}<ProjectPackageDialog onclose={() => packageOpen = false} onimported={afterRestore} />{/if}
 

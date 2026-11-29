@@ -4,6 +4,7 @@ import { AcDbLibreDwgConverter } from '@mlightcad/libredwg-converter';
 import { acuiRegisterSimpleUiPlugin } from '@mlightcad/cad-simple-ui-plugin/register';
 import { emptyTitleBlock, type TitleBlockData, type SheetFormat, type SheetOrientation } from '$lib/utils/sheetFrame';
 import { installNativeHooks, isNativeApp } from '$lib/native/appBridge';
+import { onLaunchFiles, pickLaunchFile } from '$lib/native/launchFiles';
 import { SystemBars } from '@capacitor/core';
 import { PLOT_SCALES, drawingExtents, isUsableBox, planPlot, plotDrawing, plotFileName, type Box2, type DrawingUnitChoice, type PlotArea, type PlotOptions } from './plot';
 import { applyPortuguese } from './i18nPt';
@@ -308,6 +309,11 @@ window.addEventListener('dragover', event => { event.preventDefault(); });
 window.addEventListener('drop', event => {
   event.preventDefault();
   const file = event.dataTransfer?.files?.[0];
+  if (file) void openFile(file);
+});
+// Double click or "Abrir com" on a .dwg/.dxf in Windows (installed app or desktop app).
+onLaunchFiles(files => {
+  const file = pickLaunchFile(files, ['.dwg', '.dxf']);
   if (file) void openFile(file);
 });
 
