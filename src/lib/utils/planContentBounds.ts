@@ -1,4 +1,5 @@
 import { openingPlanBounds } from './openingPlanBounds';
+import { roomDisplayArea } from './roomArea';
 import { roomHoles } from './roomNesting';
 import { entouragePlanBounds } from './entouragePlanBounds';
 import { stairPlanBounds } from './stairPlanGeometry';
@@ -148,7 +149,7 @@ export function planContentBounds(floor: Floor, options: {
       const scale = options.zoom ?? 1;
       const fontSize = Math.max(11, 13 * scale);
       ctx.font = `${fontSize}px sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      const m = ctx.measureText(`${room.name} (${formatArea(room.area, options.units ?? 'metric')})`);
+      const m = ctx.measureText(`${room.name} (${formatArea(roomDisplayArea(room, floor), options.units ?? 'metric')})`);
       point(anchor.x - (m.actualBoundingBoxLeft ?? m.width / 2) / scale, anchor.y - (m.actualBoundingBoxAscent ?? fontSize) / scale);
       point(anchor.x + (m.actualBoundingBoxRight ?? m.width / 2) / scale, anchor.y + (m.actualBoundingBoxDescent ?? fontSize) / scale);
     }

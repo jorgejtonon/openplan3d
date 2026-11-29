@@ -13,6 +13,7 @@ import { copyTraits } from '../geom/entities';
 import { angularDimGraphics, diameterDimGraphics, linearDimGraphics, radialDimGraphics } from '../geom/dimgeom';
 import { attachDimBlock, dimSizes } from './dimblock';
 import { askAngle, askDistance, askEntity, askPoint, askSelection, askText, say } from './prompt';
+import { formatDecimal, measurePrecision, unitOfInsunits } from '../units';
 
 abstract class EditCommand extends AcEdCommand {
   constructor() { super(); this.mode = AcEdOpenMode.Write; }
@@ -20,16 +21,15 @@ abstract class EditCommand extends AcEdCommand {
 
 const p3 = (p: P) => new AcGePoint3d(p.x, p.y, 0);
 
-/** Decimals shown for a drawing unit (INSUNITS). */
+/** Decimals shown for a drawing unit (INSUNITS): the precision chosen in the viewer, else the
+ * unit's centimetre precision (mm 0, cm 1, m 2; unitless drawings are read as millimetres). */
 export function unitDecimals(insunits: number) {
-  if (insunits === 4) return 0; // mm
-  if (insunits === 5) return 1; // cm
-  return 2; // m and unitless drawings
+  return measurePrecision(unitOfInsunits(insunits) ?? 'mm');
 }
 
 /** Measurement text with a decimal comma, e.g. 2,35. */
 export function formatMeasure(value: number, insunits: number) {
-  return value.toFixed(unitDecimals(insunits)).replace('.', ',');
+  return formatDecimal(value, unitDecimals(insunits));
 }
 
 export function formatAngle(rad: number) {

@@ -2,7 +2,7 @@
   import { onDestroy } from 'svelte';
   import { locale, t, type Locale, type TranslationKey } from '$lib/i18n';
   import { modalDialog } from '$lib/utils/modalDialog';
-  import { projectSettings } from '$lib/stores/settings';
+  import { projectSettings, ABNT_SETTINGS } from '$lib/stores/settings';
   import type { ProjectSettings } from '$lib/stores/settings';
   import { currentProject, updateProjectDescription, updateProjectName } from '$lib/stores/project';
   import type { Project } from '$lib/models/types';
@@ -72,6 +72,9 @@
     snapToGrid: true,
     snapToWalls: true,
     gridSize: 25,
+    lengthUnit: 'auto',
+    lengthDecimals: 2,
+    areaBasis: 'centerline',
   });
 
   onDestroy(projectSettings.subscribe((s) => { settings = { ...s }; }));
@@ -181,6 +184,54 @@
                 class="px-3 py-1.5 text-sm font-medium transition-colors {settings.units === 'imperial' ? 'bg-slate-700 text-white' : 'bg-white dark:bg-gray-700 text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-600'}"
                 onclick={() => updateSetting('units', 'imperial')}
               >{$t('settings.imperial')}</button>
+            </div>
+          </div>
+
+          <!-- Brazilian drawing standard in one click; every field below stays editable. -->
+          <div class="mb-5 rounded-xl border border-slate-200 dark:border-gray-600 p-3 text-sm text-gray-600 dark:text-gray-300">
+            <div class="flex items-center justify-between gap-3">
+              <span>{$t('settings.abntHelp')}</span>
+              <button type="button" class="shrink-0 rounded-lg bg-slate-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-slate-800" data-testid="abnt-preset"
+                onclick={() => { settings = { ...settings, ...ABNT_SETTINGS }; projectSettings.set({ ...settings }); }}>{$t('settings.abnt')}</button>
+            </div>
+          </div>
+
+          {#if settings.units === 'metric'}
+            <div class="flex items-center justify-between gap-3 mb-5">
+              <label for="length-unit" class="text-sm font-medium text-gray-700 dark:text-gray-300">{$t('settings.lengthUnit')}</label>
+              <select id="length-unit" class="rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 px-2 py-1.5 text-sm"
+                value={settings.lengthUnit} onchange={(e) => updateSetting('lengthUnit', (e.target as HTMLSelectElement).value as ProjectSettings['lengthUnit'])}>
+                <option value="auto">{$t('settings.lengthAuto')}</option>
+                <option value="m">{$t('settings.lengthM')}</option>
+                <option value="cm">{$t('settings.lengthCm')}</option>
+                <option value="mm">{$t('settings.lengthMm')}</option>
+              </select>
+            </div>
+            {#if settings.lengthUnit !== 'auto'}
+              <div class="flex items-center justify-between gap-3 mb-5">
+                <label for="length-precision" class="text-sm font-medium text-gray-700 dark:text-gray-300">{$t('settings.lengthPrecision')}</label>
+                <select id="length-precision" class="rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 px-2 py-1.5 text-sm"
+                  value={String(settings.lengthDecimals)} onchange={(e) => updateSetting('lengthDecimals', Number((e.target as HTMLSelectElement).value))}>
+                  <option value="1">{$t('settings.precision10cm')}</option>
+                  <option value="2">{$t('settings.precision1cm')}</option>
+                  <option value="3">{$t('settings.precision1mm')}</option>
+                  <option value="4">{$t('settings.precision01mm')}</option>
+                </select>
+              </div>
+            {/if}
+          {/if}
+
+          <div class="flex items-center justify-between gap-3 mb-5">
+            <span class="text-sm font-medium text-gray-700 dark:text-gray-300" title={$t('settings.areaBasisHelp')}>{$t('settings.areaBasis')}</span>
+            <div class="flex rounded-lg border border-gray-300 dark:border-gray-600 overflow-hidden">
+              <button
+                class="px-3 py-1.5 text-sm font-medium transition-colors {settings.areaBasis === 'net' ? 'bg-slate-700 text-white' : 'bg-white dark:bg-gray-700 text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-600'}"
+                onclick={() => updateSetting('areaBasis', 'net')}
+              >{$t('settings.areaNet')}</button>
+              <button
+                class="px-3 py-1.5 text-sm font-medium transition-colors {settings.areaBasis !== 'net' ? 'bg-slate-700 text-white' : 'bg-white dark:bg-gray-700 text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-600'}"
+                onclick={() => updateSetting('areaBasis', 'centerline')}
+              >{$t('settings.areaCenterline')}</button>
             </div>
           </div>
 

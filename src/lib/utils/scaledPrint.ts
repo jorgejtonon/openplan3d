@@ -1,4 +1,5 @@
 import jsPDF from 'jspdf';
+import { roomDisplayArea } from './roomArea';
 import { translate, type Locale } from '$lib/i18n';
 import { customModelName } from '$lib/i18n/furnitureNames';
 import { get } from 'svelte/store';
@@ -106,7 +107,7 @@ export function createPrintPDF(canvas: HTMLCanvasElement, project: Project, opti
     }
     pdf.setFontSize(10);
     const lines = pdf.splitTextToSize(room.name, layout.pageWidth - 85) as string[];
-    pdf.text(formatArea(room.area, get(projectSettings).units), layout.pageWidth - 12, y, { align: 'right' });
+    pdf.text(formatArea(roomDisplayArea(room, floor), get(projectSettings).units), layout.pageWidth - 12, y, { align: 'right' });
     for (const line of lines) {
       if (y > layout.pageHeight - 15) {
         pdf.addPage(options.pageSize, options.orientation); y = 20;

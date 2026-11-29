@@ -15,6 +15,7 @@ import { formatLength, formatArea } from '$lib/stores/settings';
 import { getCatalogItem, getFurnitureSize } from '$lib/utils/furnitureCatalog';
 import { drawFurnitureIcon } from '$lib/utils/furnitureIcons';
 import { getRoomPolygon, roomCentroid, roomLabelPosition } from '$lib/utils/roomDetection';
+import { roomBoxSize, roomDisplayArea } from '$lib/utils/roomArea';
 import { getWallTextureCanvas, getFloorTextureCanvas } from '$lib/utils/textureGenerator';
 import { getEntourageDef } from '$lib/utils/entourageCatalog';
 import type { EntourageItem, CustomEntourageDef } from '$lib/models/types';
@@ -87,10 +88,16 @@ export function wallEdgeInsets(w: Wall, allWalls: Wall[]): { start: number; end:
       if (other.id === w.id) continue;
       const touchesStart = Math.abs(other.start.x - pt.x) < EP && Math.abs(other.start.y - pt.y) < EP;
       const touchesEnd = Math.abs(other.end.x - pt.x) < EP && Math.abs(other.end.y - pt.y) < EP;
-      if (!touchesStart && !touchesEnd) continue;
-      // Collinear continuations don't narrow the span — only crossing walls do
       const odx = other.end.x - other.start.x, ody = other.end.y - other.start.y;
       const ol = Math.hypot(odx, ody) || 1;
+      if (!touchesStart && !touchesEnd) {
+        // A partition ending on another wall's side (T junction) stops at that wall's face too.
+        if (other.curvePoint) continue;
+        const t = ((pt.x - other.start.x) * odx + (pt.y - other.start.y) * ody) / (ol * ol);
+        if (t <= 0 || t >= 1) continue;
+        if (Math.hypot(other.start.x + odx * t - pt.x, other.start.y + ody * t - pt.y) > 1.5) continue;
+      }
+      // Collinear continuations don't narrow the span — only crossing walls do
       const cross = Math.abs((wdx / wl) * (ody / ol) - (wdy / wl) * (odx / ol));
       if (cross < 0.1) continue;
       inset = Math.max(inset, other.thickness / 2);
@@ -1518,14 +1525,14 @@ export function drawRooms(
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       const anchor = roomLabelPosition(room, poly, holes[ri]);
       const label = wts(cs, anchor.x, anchor.y);
-      ctx.fillText(`${room.name} (${formatArea(room.area, dimSettings.units)})`, label.x, label.y);
+      ctx.fillText(`${room.name} (${formatArea(roomDisplayArea(room, floor, dimSettings.areaBasis), dimSettings.units)})`, label.x, label.y);
     }
 
     if (showDimensions && dimSettings.showInternalDimensions && poly.length >= 3) {
-      let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
-      for (const pt of poly) { if (pt.x < minX) minX = pt.x; if (pt.x > maxX) maxX = pt.x; if (pt.y < minY) minY = pt.y; if (pt.y > maxY) maxY = pt.y; }
-      const roomW = (maxX - minX) / 100;
-      const roomD = (maxY - minY) / 100;
+      // Between wall faces when walls are measured edge to edge, as on site.
+      const box = roomBoxSize(poly, floor.walls, dimSettings.wallMeasureMode === 'edge');
+      const roomW = box.width / 100;
+      const roomD = box.depth / 100;
       if (roomW > 0.1 && roomD > 0.1) {
         const dimFontSize = Math.max(9, 10 * zoom);
         ctx.fillStyle = '#b0b8c4'; ctx.font = `${dimFontSize}px sans-serif`;
@@ -1540,24 +1547,51 @@ export function drawRooms(
 
 export function drawWallJoints(cs: CanvasState, floor: Floor, selId: string | null): void {
   const { ctx, zoom } = cs;
-  const epMap = new Map<string, { x: number; y: number; thickness: number; selected: boolean }[]>();
+  const epMap = new Map<string, { x: number; y: number; thickness: number; selected: boolean; wall: Wall; atStart: boolean }[]>();
   for (const w of floor.walls) {
     const sel = w.id === selId;
-    for (const ep of [w.start, w.end]) {
+    for (const [ep, atStart] of [[w.start, true], [w.end, false]] as const) {
       const key = `${Math.round(ep.x)},${Math.round(ep.y)}`;
       if (!epMap.has(key)) epMap.set(key, []);
-      epMap.get(key)!.push({ x: ep.x, y: ep.y, thickness: w.thickness, selected: sel });
+      epMap.get(key)!.push({ x: ep.x, y: ep.y, thickness: w.thickness, selected: sel, wall: w, atStart });
     }
   }
   for (const [, entries] of epMap) {
     if (entries.length < 2) continue;
     const anySelected = entries.some(e => e.selected);
-    const maxThickness = Math.max(...entries.map(e => e.thickness));
-    const s = wts(cs, entries[0].x, entries[0].y);
-    const r = Math.max(maxThickness * zoom, 4) / 2 + 0.5;
     ctx.fillStyle = anySelected ? '#93c5fd' : '#404040';
     ctx.strokeStyle = anySelected ? '#3b82f6' : '#333333';
     ctx.lineWidth = 1;
+    // Square corners, as built and as CAD draws them: where straight walls meet at right angles,
+    // each wall is extended by half its thickness past the joint. Other joints keep a round cap.
+    const directions = entries.map(e => {
+      if (e.wall.curvePoint) return null;
+      const other = e.atStart ? e.wall.end : e.wall.start, len = Math.hypot(other.x - e.x, other.y - e.y);
+      return len > 1e-6 ? { x: (other.x - e.x) / len, y: (other.y - e.y) / len } : null;
+    });
+    const square = directions.every(d => d) && directions.every((a, i) => directions.every((b, j) => {
+      if (i === j) return true;
+      const dot = Math.abs(a!.x * b!.x + a!.y * b!.y);
+      return dot < 0.0175 || dot > 0.99985;
+    }));
+    if (square) {
+      ctx.beginPath();
+      entries.forEach((e, i) => {
+        const d = directions[i]!, half = e.thickness / 2, nx = -d.y * half, ny = d.x * half;
+        const corners = [
+          { x: e.x + nx, y: e.y + ny }, { x: e.x - d.x * half + nx, y: e.y - d.y * half + ny },
+          { x: e.x - d.x * half - nx, y: e.y - d.y * half - ny }, { x: e.x - nx, y: e.y - ny },
+        ].map(p => wts(cs, p.x, p.y));
+        ctx.moveTo(corners[0].x, corners[0].y);
+        for (const p of corners.slice(1)) ctx.lineTo(p.x, p.y);
+        ctx.closePath();
+      });
+      ctx.fill('nonzero');
+      continue;
+    }
+    const maxThickness = Math.max(...entries.map(e => e.thickness));
+    const s = wts(cs, entries[0].x, entries[0].y);
+    const r = Math.max(maxThickness * zoom, 4) / 2 + 0.5;
     ctx.beginPath(); ctx.arc(s.x, s.y, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
   }
 }

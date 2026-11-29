@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { roomDisplayArea } from '$lib/utils/roomArea';
   import { t, locale, type TranslationKey } from '$lib/i18n';
   import { furnitureName } from '$lib/i18n/furnitureNames';
   import { catalogCategoryLabels } from '$lib/i18n/catalogCategories';
@@ -1590,7 +1591,7 @@
       ctx2.fillText(room.name, 128, 26);
       ctx2.font = '16px sans-serif';
       ctx2.fillStyle = '#d1d5db';
-      ctx2.fillText(formatArea(room.area, get(projectSettings).units), 128, 50);
+      ctx2.fillText(formatArea(roomDisplayArea(room, floor), get(projectSettings).units), 128, 50);
 
       const tex = ownColorCanvasTexture(canvas);
       const spriteMat = new THREE.SpriteMaterial({ map: tex, transparent: true });

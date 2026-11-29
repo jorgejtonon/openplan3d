@@ -1,4 +1,5 @@
 import { get, writable } from 'svelte/store';
+import { locale, preferredLocale } from '$lib/i18n';
 
 export interface ProjectSettings {
   units: 'metric' | 'imperial';         // m,cm vs ft,inch
@@ -12,7 +13,22 @@ export interface ProjectSettings {
   snapToGrid: boolean;                   // snap elements to grid when dragging
   snapToWalls: boolean;                  // snap furniture to nearby walls when dragging
   gridSize: number;                      // grid snap size in cm (default 25)
+  /** Unit of metric lengths: 'auto' mixes m and cm (4 m, 86 cm); m/cm/mm are fixed, AutoCAD style. */
+  lengthUnit: 'auto' | 'm' | 'cm' | 'mm';
+  /** Resolution as decimal places of a metre (2 = 1 cm: 4,00 m, 400 cm, 4000 mm). */
+  lengthDecimals: number;
+  /** Room areas on the plan: inside the wall faces (net, "área útil") or on the wall centrelines. */
+  areaBasis: 'centerline' | 'net';
+  /** Bumped when defaults change, so saved settings are upgraded once. */
+  settingsVersion?: number;
 }
+
+/** Brazilian drawing practice (NBR 6492): metres with two decimals, clear spans between wall
+ * faces, net room areas. Applied once for Portuguese users; every field stays editable. */
+export const ABNT_SETTINGS: Pick<ProjectSettings, 'lengthUnit' | 'lengthDecimals' | 'wallMeasureMode' | 'areaBasis'> = {
+  lengthUnit: 'm', lengthDecimals: 2, wallMeasureMode: 'edge', areaBasis: 'net',
+};
+const SETTINGS_VERSION = 2;
 
 const defaultSettings: ProjectSettings = {
   units: 'metric',
@@ -26,16 +42,32 @@ const defaultSettings: ProjectSettings = {
   snapToGrid: true,
   snapToWalls: true,
   gridSize: 25,
+  lengthUnit: 'auto',
+  lengthDecimals: 2,
+  areaBasis: 'centerline',
+  settingsVersion: SETTINGS_VERSION,
 };
 
 // Load from localStorage if available
 function loadSettings(): ProjectSettings {
   if (typeof window === 'undefined') return { ...defaultSettings };
+  let saved: Partial<ProjectSettings> = {};
   try {
-    const saved = localStorage.getItem('o3d_settings');
-    if (saved) return { ...defaultSettings, ...JSON.parse(saved) };
+    const raw = localStorage.getItem('o3d_settings');
+    if (raw) saved = JSON.parse(raw) ?? {};
   } catch {}
-  return { ...defaultSettings };
+  return upgradeSettings(saved, preferredLocale());
+}
+
+/** Saved settings from before measurement standards existed get the user's language standard once.
+ * Nothing is written here: the upgrade is saved with the user's next change of any setting. */
+export function upgradeSettings(saved: Partial<ProjectSettings>, language: 'en' | 'pt'): ProjectSettings {
+  const merged: ProjectSettings = { ...defaultSettings, ...saved };
+  if (saved.settingsVersion !== SETTINGS_VERSION) {
+    if (language === 'pt') Object.assign(merged, ABNT_SETTINGS);
+    merged.settingsVersion = SETTINGS_VERSION;
+  }
+  return merged;
 }
 
 // Called once the store holds the change, so blocked or full storage cannot cancel it; it then lasts until reload.
@@ -65,8 +97,37 @@ function createSettingsStore() {
 
 export const projectSettings = createSettingsStore();
 
+/** How metric lengths are written; follows Settings and the interface language (decimal comma). */
+export interface LengthStyle { unit: ProjectSettings['lengthUnit']; decimals: number; comma: boolean; areaBasis: ProjectSettings['areaBasis'] }
+let lengthStyle: LengthStyle = { unit: 'auto', decimals: 2, comma: false, areaBasis: 'centerline' };
+let language: 'en' | 'pt' = 'en';
+function syncStyle(settings: ProjectSettings) {
+  const decimals = Number.isFinite(settings.lengthDecimals) ? Math.max(0, Math.min(4, Math.trunc(settings.lengthDecimals))) : 2;
+  const unit = settings.lengthUnit === 'm' || settings.lengthUnit === 'cm' || settings.lengthUnit === 'mm' ? settings.lengthUnit : 'auto';
+  lengthStyle = { unit, decimals, comma: language === 'pt' && unit !== 'auto', areaBasis: settings.areaBasis === 'net' ? 'net' : 'centerline' };
+}
+projectSettings.subscribe(syncStyle);
+locale.subscribe(value => { language = value; syncStyle(get(projectSettings)); });
+
+/** The style in effect, for code that must match the labels (exports, tests). */
+export function currentLengthStyle(): LengthStyle { return { ...lengthStyle }; }
+
+/** Fixed-decimal number with the style's separator; -0 prints as 0. */
+function decimal(value: number, decimals: number, comma: boolean): string {
+  const rounded = Number(`${Math.round(Number(`${value}e${decimals}`))}e-${decimals}`);
+  let text = (Number.isFinite(rounded) ? rounded : value).toFixed(decimals);
+  if (/^-0(\.0*)?$/.test(text)) text = text.slice(1);
+  return comma ? text.replace('.', ',') : text;
+}
+
 /** Convert cm to display string based on current units */
-export function formatLength(cm: number, units: 'metric' | 'imperial'): string {
+export function formatLength(cm: number, units: 'metric' | 'imperial', style: LengthStyle = lengthStyle): string {
+  if (units !== 'imperial' && style.unit !== 'auto') {
+    if (style.unit === 'm') return `${decimal(cm / 100, style.decimals, style.comma)} m`;
+    // Decimals are a resolution in metres (2 = 1 cm), so every unit rounds alike.
+    if (style.unit === 'mm') return `${decimal(cm * 10, Math.max(0, style.decimals - 3), style.comma)} mm`;
+    return `${decimal(cm, Math.max(0, style.decimals - 2), style.comma)} cm`;
+  }
   if (units === 'imperial') {
     const totalInches = Math.round(Math.abs(cm) / 2.54);
     const feet = Math.floor(totalInches / 12);
@@ -102,11 +163,12 @@ export function formatLengthPrecise(cm: number, units: 'metric' | 'imperial'): s
 }
 
 /** Format area (m²) to display string based on units */
-export function formatArea(m2: number, units: 'metric' | 'imperial'): string {
+export function formatArea(m2: number, units: 'metric' | 'imperial', style: LengthStyle = lengthStyle): string {
   if (units === 'imperial') {
     const ft2 = m2 * 10.7639;
     return `${ft2.toFixed(1)} ft²`;
   }
+  if (style.unit !== 'auto') return `${decimal(m2, 2, style.comma)} m²`;
   return `${m2.toFixed(1)} m²`;
 }
 
@@ -121,7 +183,9 @@ export function parseLengthInput(input: string, units: 'metric' | 'imperial'): n
     const sign = feet[1].startsWith('-') ? -1 : 1;
     cm = sign * (Math.abs(Number(feet[1])) * 12 + Number(feet[2] || 0)) * 2.54;
   } else {
-    const value = text.match(new RegExp(`^(${number})\\s*(mm|cm|m|"|in|inches|inch)?$`));
+    // A decimal comma (3,50) is read as a point; thousands separators are not used for lengths.
+    const metric = /^[^.]*,\d*\s*[a-z"]*$/.test(text) && (text.match(/,/g) ?? []).length === 1 ? text.replace(',', '.') : text;
+    const value = metric.match(new RegExp(`^(${number})\\s*(mm|cm|m|"|in|inches|inch)?$`));
     if (!value) return null;
     const suffix = value[2];
     const factor = suffix === 'm' ? 100 : suffix === 'mm' ? .1 : suffix === 'cm' ? 1 : suffix ? 2.54 : units === 'imperial' ? 2.54 : 1;

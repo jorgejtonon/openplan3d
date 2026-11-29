@@ -7,6 +7,7 @@ import { AcCmColor, AcDbArc, AcDbCircle, AcDbLine, AcDbPolyline, type AcDbDataba
 import { pathLength } from './geom/path';
 import { toPath } from './geom/entities';
 import { formatMeasure } from './commands/annotate';
+import { formatDecimal, unitSymbol } from './units';
 
 // ---------------------------------------------------------------- new drawing
 
@@ -129,15 +130,18 @@ const TYPE_NAMES: Record<string, string> = {
 function describe(db: AcDbDatabase, entity: AcDbEntity) {
   const unit = db.insunits ?? 0;
   const type = TYPE_NAMES[entity.dxfTypeName] ?? entity.dxfTypeName;
-  const f = (v: number) => formatMeasure(v, unit);
+  const symbol = unitSymbol(unit), toMetre = symbol === 'mm' ? 0.001 : symbol === 'cm' ? 0.01 : 1;
+  const f = (v: number) => `${formatMeasure(v, unit)}${symbol ? ` ${symbol}` : ''}`;
+  // Areas also in m² when the drawing is in cm or mm, as quantity takeoffs use.
+  const a = (v: number) => `${formatMeasure(v, unit)}${symbol ? ` ${symbol}²` : ''}${symbol && symbol !== 'm' ? ` (${formatDecimal(v * toMetre ** 2, 2)} m²)` : ''}`;
   if (entity instanceof AcDbLine) return `${type} · comprimento ${f(entity.startPoint.distanceTo(entity.endPoint))}`;
-  if (entity instanceof AcDbCircle) return `${type} · raio ${f(entity.radius)} · área ${f(Math.PI * entity.radius ** 2)}`;
+  if (entity instanceof AcDbCircle) return `${type} · raio ${f(entity.radius)} · área ${a(Math.PI * entity.radius ** 2)}`;
   if (entity instanceof AcDbArc) { const p = toPath(entity); return `${type} · raio ${f(entity.radius)}${p ? ` · comprimento ${f(pathLength(p))}` : ''}`; }
   if (entity instanceof AcDbPolyline) {
     const p = toPath(entity);
     const parts = [type];
     if (p) parts.push(`comprimento ${f(pathLength(p))}`);
-    if (entity.closed) parts.push(`área ${f(Math.abs(entity.area))}`);
+    if (entity.closed) parts.push(`área ${a(Math.abs(entity.area))}`);
     return parts.join(' · ');
   }
   return type;

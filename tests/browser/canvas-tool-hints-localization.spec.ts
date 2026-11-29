@@ -70,7 +70,7 @@ test('Portuguese tool hints guide walls, openings, furniture, measuring, text an
   await expect(furnitureHint).toHaveCount(0);
 
   await canvas.press('m');
-  const measureHint = page.getByText('Clique ou toque em dois pontos para medir · M para sair · Esc para cancelar', { exact: true });
+  const measureHint = page.getByText('Clique em 2 pontos (cantos e faces “grudam”) · Shift: reto · F3: precisão · M sai · Esc cancela', { exact: true });
   await expect(measureHint).toBeVisible();
   await canvas.press('Escape');
   await expect(measureHint).toHaveCount(0);
@@ -82,10 +82,10 @@ test('Portuguese tool hints guide walls, openings, furniture, measuring, text an
   await expect(textHint).toHaveCount(0);
 
   await canvas.press('n');
-  await expect(page.getByText('Clique no primeiro ponto · N para sair · Esc para cancelar', { exact: true })).toBeVisible();
+  await expect(page.getByText('Clique no 1º ponto (cantos e faces “grudam”) · Shift: reto · F3: precisão · N sai · Esc cancela', { exact: true })).toBeVisible();
   const area = (await canvas.boundingBox())!;
   await canvas.click({ position: { x: area.width * .5, y: area.height * .25 } });
-  const secondPoint = page.getByText('Clique no segundo ponto para criar a anotação · N para sair · Esc para cancelar', { exact: true });
+  const secondPoint = page.getByText('Clique no 2º ponto para criar a cota · Shift: reto · F3: precisão · N sai · Esc cancela', { exact: true });
   await expect(secondPoint).toBeVisible();
   await canvas.press('Escape');
   await expect(secondPoint).toHaveCount(0);

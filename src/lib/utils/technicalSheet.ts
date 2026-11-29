@@ -2,6 +2,10 @@ import jsPDF from 'jspdf';
 import type { Floor, Point, Project, Wall } from '$lib/models/types';
 import { resolveRooms, getRoomPolygon, roomLabelPosition } from './roomDetection';
 import { roomHoles } from './roomNesting';
+import { roomDisplayArea } from './roomArea';
+import { wallDimensionLabel } from './wallDimensionLabel';
+import { get } from 'svelte/store';
+import { projectSettings } from '$lib/stores/settings';
 import { planOpening } from './planOpening';
 import { doorSymbol } from './doorSymbol';
 import { wallPlanBounds } from './wallPlanGeometry';
@@ -157,10 +161,14 @@ export function planSheets(project: Project, options: TechnicalSheetOptions): Sh
 }
 
 
-/** Net area of the floor's rooms (m²), excluding slab openings. */
+/** Net area of the floor's rooms (m²): the floor between wall faces ("área útil"), excluding
+ * slab openings. A room whose net area cannot be worked out counts with its centreline area. */
 export function floorNetArea(floor: Floor): number {
   const rooms = resolveRooms(floor);
-  return rooms.filter(r => !r.floorOpening).reduce((sum, r) => sum + (Number.isFinite(r.area) ? r.area : 0), 0);
+  return rooms.filter(r => !r.floorOpening).reduce((sum, r) => {
+    const area = roomDisplayArea(r, floor, 'net');
+    return sum + (Number.isFinite(area) ? area : 0);
+  }, 0);
 }
 
 /* ------------------------------------------------------------------ */
@@ -277,7 +285,7 @@ function drawRooms(c: DrawContext, floor: Floor, labels: boolean) {
       setText(pdf, 2.5, true, 20);
       drawRotatedText(pdf, (room.name || '').toUpperCase(), p.x, p.y - 0.5, { align: 'center', baseline: 'bottom', heightMm: 2.5 });
       if (!room.floorOpening) {
-        drawSquareMeters(pdf, c.language, `${LABELS[c.language].area_short} = `, room.area, p.x, p.y + 0.5 + 0.78 * 2, 2, 'center', false, 60);
+        drawSquareMeters(pdf, c.language, `${LABELS[c.language].area_short} = `, roomDisplayArea(room, floor), p.x, p.y + 0.5 + 0.78 * 2, 2, 'center', false, 60);
       }
     });
   } };
@@ -605,10 +613,12 @@ function drawWallLengths(c: DrawContext, floor: Floor) {
     if (w.curvePoint) continue;
     const dx = w.end.x - w.start.x, dy = w.end.y - w.start.y, len = Math.hypot(dx, dy);
     if (len < 20) continue;
+    // Same value as the editor: centreline, or clear span between faces (Settings → Measure walls).
+    const measured = wallDimensionLabel(w, floor.walls, get(projectSettings).wallMeasureMode).exact;
     const mid = P(c, (w.start.x + w.end.x) / 2, (w.start.y + w.end.y) / 2);
     const angle = readableAngle(dx / len, dy / len);
     const off = w.thickness / 2 * c.k + 0.8, up = textUp(angle);
-    drawRotatedText(pdf, formatMeters(len, c.language), mid.x + up.x * off, mid.y + up.y * off, { angle, align: 'center', heightMm: 1.6 });
+    drawRotatedText(pdf, formatMeters(measured, c.language), mid.x + up.x * off, mid.y + up.y * off, { angle, align: 'center', heightMm: 1.6 });
   }
 }
 

@@ -1,4 +1,6 @@
 import { prepareEntourageImage } from './entourageImages';
+import { roomDisplayArea } from './roomArea';
+import { currentLengthStyle } from '$lib/stores/settings';
 import { translate, type Locale, type TranslationKey } from '$lib/i18n';
 import { furnitureName, customModelName } from '$lib/i18n/furnitureNames';
 import { roomHoles, traceRoomRings } from './roomNesting';
@@ -18,7 +20,7 @@ import { doorSymbol } from './doorSymbol';
 import { planOpening } from './planOpening';
 import { wallPlanBounds } from './wallPlanGeometry';
 import { wallDimensionLabel } from './wallDimensionLabel';
-import type { Project, Floor, FurnitureItem } from '$lib/models/types';
+import type { Project, Floor, FurnitureItem, Wall } from '$lib/models/types';
 import { getCatalogItem, getFurnitureSize } from '$lib/utils/furnitureCatalog';
 import { resolveRooms, getRoomPolygon, roomLabelPosition } from '$lib/utils/roomDetection';
 import { drawStair, drawFurnitureItem, drawColumn, drawDoorOnWall, drawWindowOnWall, drawEntourageItems, drawTextAnnotations, drawAnnotations, drawPersistedMeasurements } from '$lib/utils/canvasRenderer';
@@ -81,7 +83,7 @@ function extendBoundsForRoomLabels(floor: Floor, bounds: { minX: number; minY: n
     ctx.font = 'bold 13px sans-serif';
     const nameWidth = ctx.measureText(room.name).width;
     ctx.font = '11px sans-serif';
-    const width = Math.max(nameWidth, ctx.measureText(formatArea(room.area, get(projectSettings).units)).width);
+    const width = Math.max(nameWidth, ctx.measureText(formatArea(roomDisplayArea(room, floor), get(projectSettings).units)).width);
     bounds.minX = Math.min(bounds.minX, anchor.x - width / 2);
     bounds.maxX = Math.max(bounds.maxX, anchor.x + width / 2);
     bounds.minY = Math.min(bounds.minY, anchor.y - 13);
@@ -274,7 +276,7 @@ export async function exportAsPNG(canvas: HTMLCanvasElement | null, project?: Pr
         ctx.fillText(room.name, c.x - minX + pad, c.y - minY + pad);
         ctx.fillStyle = '#888';
         ctx.font = '10px sans-serif';
-        ctx.fillText(formatArea(room.area, get(projectSettings).units), c.x - minX + pad, c.y - minY + pad + 14);
+        ctx.fillText(formatArea(roomDisplayArea(room, floor), get(projectSettings).units), c.x - minX + pad, c.y - minY + pad + 14);
       }
 
       // Draw walls
@@ -295,7 +297,7 @@ export async function exportAsPNG(canvas: HTMLCanvasElement | null, project?: Pr
         ctx.fillStyle = '#666';
         ctx.font = '11px sans-serif';
         ctx.textAlign = 'center';
-        ctx.fillText(`${len} cm`, mx, my);
+        ctx.fillText(wallLabelText(wall, floor.walls), mx, my);
       }
 
       // Entourage images are ready before the export is drawn.
@@ -403,7 +405,7 @@ export function exportAsSVG(project: Project, language: Locale = 'en', visibilit
     const cx = c.x - minX + pad;
     const cy = c.y - minY + pad;
     paths += `  <text x="${cx}" y="${cy}" text-anchor="middle" font-size="12" fill="#444" font-family="sans-serif" font-weight="bold">${escapeXml(room.name)}</text>\n`;
-    paths += `  <text x="${cx}" y="${cy + 14}" text-anchor="middle" font-size="10" fill="#888" font-family="sans-serif">${formatArea(room.area, get(projectSettings).units)}</text>\n`;
+    paths += `  <text x="${cx}" y="${cy + 14}" text-anchor="middle" font-size="10" fill="#888" font-family="sans-serif">${formatArea(roomDisplayArea(room, floor), get(projectSettings).units)}</text>\n`;
   }
 
   for (const w of visibility.walls ? floor.walls : []) {
@@ -418,7 +420,7 @@ export function exportAsSVG(project: Project, language: Locale = 'en', visibilit
     const { length: len, point: midpoint } = wallDimensionLabel(w, floor.walls, get(projectSettings).wallMeasureMode);
     const mx = midpoint.x - minX + pad;
     const my = midpoint.y - minY + pad;
-    paths += `  <text x="${mx}" y="${my}" text-anchor="middle" font-size="11" fill="#666" font-family="sans-serif">${len} cm</text>\n`;
+    paths += `  <text x="${mx}" y="${my}" text-anchor="middle" font-size="11" fill="#666" font-family="sans-serif">${wallLabelText(w, floor.walls)}</text>\n`;
   }
 
   for (const {item,def,custom,aspect} of entourage) {
@@ -772,7 +774,7 @@ function renderPDF(project: Project, preparedImages: ReadonlyMap<string,HTMLImag
     ctx.fillText(room.name, c.x - minX + pad, c.y - minY + pad);
     ctx.fillStyle = '#888';
     ctx.font = '11px sans-serif';
-    ctx.fillText(formatArea(room.area, settings.units), c.x - minX + pad, c.y - minY + pad + 15);
+    ctx.fillText(formatArea(roomDisplayArea(room, floor), settings.units), c.x - minX + pad, c.y - minY + pad + 15);
   }
 
   // Walls
@@ -792,7 +794,7 @@ function renderPDF(project: Project, preparedImages: ReadonlyMap<string,HTMLImag
     ctx.fillStyle = '#666';
     ctx.font = '10px sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText(`${len} cm`, mx, my);
+    ctx.fillText(wallLabelText(wall, floor.walls), mx, my);
   }
 
   // Entourage symbols
@@ -860,9 +862,9 @@ function renderPDF(project: Project, preparedImages: ReadonlyMap<string,HTMLImag
     let totalArea = 0;
     for (let ri = 0; ri < rooms.length; ri++) {
       const room = rooms[ri];
-      totalArea += room.area;
+      totalArea += roomDisplayArea(room, floor);
       const values = [String(ri + 1), room.name, room.roomType || 'indoor',
-        formatArea(room.area, settings.units), room.floorTexture || '-'];
+        formatArea(roomDisplayArea(room, floor), settings.units), room.floorTexture || '-'];
       const cells: string[][] = values.map((value, i) => pdf.splitTextToSize(value, colWidths[i] - 6));
       const lineCount = Math.max(1, ...cells.map(cell => cell.length));
       let offset = 0;
@@ -943,4 +945,10 @@ function renderPDF(project: Project, preparedImages: ReadonlyMap<string,HTMLImag
 
   pdf.save(`${project.name || 'floorplan'}.pdf`);
   return { omitted3D };
+}
+
+/** Wall label in SVG/DXF text: "400 cm" in the classic style, else the plan's fixed format (4,00 m). */
+export function wallLabelText(wall: Wall, walls: Wall[]): string {
+  const label = wallDimensionLabel(wall, walls, get(projectSettings).wallMeasureMode);
+  return currentLengthStyle().unit === 'auto' ? `${label.length} cm` : formatLength(label.exact, get(projectSettings).units);
 }

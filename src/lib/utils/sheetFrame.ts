@@ -117,8 +117,15 @@ export const LABELS = {
   },
 } as const;
 
+/** toFixed with decimal (not binary) rounding: 2,025 m prints 2,03, as on a calculator. */
+export function fixedDecimal(value: number, decimals: number): string {
+  const rounded = Number(`${Math.round(Number(`${value}e${decimals}`))}e-${decimals}`);
+  const text = (Number.isFinite(rounded) ? rounded : value).toFixed(decimals);
+  return /^-0(\.0*)?$/.test(text) ? text.slice(1) : text;
+}
+
 export function formatMeters(cm: number, language: SheetLanguage, decimals = 2): string {
-  const text = (cm / 100).toFixed(decimals);
+  const text = fixedDecimal(cm / 100, decimals);
   return language === 'pt' ? text.replace('.', ',') : text;
 }
 
@@ -127,7 +134,7 @@ export function formatSquareMeters(m2: number, language: SheetLanguage): string 
 }
 
 function formatAreaNumber(m2: number, language: SheetLanguage): string {
-  const text = (Number.isFinite(m2) ? m2 : 0).toFixed(2);
+  const text = fixedDecimal(Number.isFinite(m2) ? m2 : 0, 2);
   return language === 'pt' ? text.replace('.', ',') : text;
 }
 

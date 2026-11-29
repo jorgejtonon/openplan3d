@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { roomDisplayArea } from '$lib/utils/roomArea';
+  import { buildSnapGeometry, findSnap, measureReading, SNAP_APERTURE_PX, type SnapKind } from '$lib/utils/osnap';
   import { t, locale, translate } from '$lib/i18n';
   import { connectedWallGroup } from '$lib/utils/scanAlignment';
   import { furnitureName, customModelName } from '$lib/i18n/furnitureNames';
@@ -112,6 +114,9 @@
   let measureStart: Point | null = $state(null);
   let measureEnd: Point | null = $state(null);
   let measuring = $derived(currentTool === 'measure');
+  /** Object snap for the measure and dimension tools (F3 toggles, as in AutoCAD). */
+  let osnapOn = $state(true);
+  let osnapHit: { point: Point; kind: SnapKind | null } | null = $state(null);
   let selectedMeasurementId: string | null = $state(null);
 
   // Annotation tool (dimension annotations)
@@ -158,6 +163,7 @@
     showInternalDimensions: false, showExtensionLines: true,
     showObjectDistance: true, dimensionLineColor: '#1e293b',
     wallMeasureMode: 'centerline', snapToGrid: true, snapToWalls: true, gridSize: 25,
+    lengthUnit: 'auto', lengthDecimals: 2, areaBasis: 'centerline',
   });
   onDestroy(projectSettings.subscribe((s) => {
     dimSettings = s;
@@ -359,6 +365,20 @@
   /** Find all other wall endpoints that share the same point (within tolerance) */
   function findConnectedEndpoints(pt: Point, excludeWallId: string): { wallId: string; endpoint: 'start' | 'end' }[] {
     return currentFloor ? connectedWallEndpoints(currentFloor.walls, pt, excludeWallId) : [];
+  }
+
+  /** Measuring point: wall face corners, jambs, midpoints, perpendiculars and edges capture the
+   * cursor; Shift keeps the line horizontal or vertical from the first point. */
+  function osnapPoint(raw: Point, base: Point | null): { point: Point; kind: SnapKind | null } {
+    if (!currentFloor) return { point: raw, kind: null };
+    if (!osnapOn) {
+      if (shiftDown && base) {
+        const horizontal = Math.abs(raw.x - base.x) >= Math.abs(raw.y - base.y);
+        return { point: horizontal ? { x: raw.x, y: base.y } : { x: base.x, y: raw.y }, kind: null };
+      }
+      return { point: raw, kind: null };
+    }
+    return findSnap(buildSnapGeometry(currentFloor), raw, SNAP_APERTURE_PX / zoom, base, shiftDown);
   }
 
   function magneticSnap(p: Point, excludeWallIds?: Set<string>): Point & { snappedToEndpoint?: boolean; snappedToWall?: boolean; snappedWallId?: string } {
@@ -762,14 +782,49 @@
       ctx.beginPath(); ctx.arc(p.x, p.y, 3, 0, Math.PI * 2); ctx.fill();
     }
 
-    const dist = Math.hypot(end.x - measureStart.x, end.y - measureStart.y);
+    const reading = measureReading(measureStart, end);
     const mx = (s.x + e.x) / 2;
     const my = (s.y + e.y) / 2;
     ctx.fillStyle = '#ef4444';
     ctx.font = 'bold 12px sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'bottom';
-    ctx.fillText(formatLength(dist, dimSettings.units), mx, my - 6);
+    ctx.fillText(formatLength(reading.distance, dimSettings.units), mx, my - 6);
+    // AutoCAD DIST readout beside the cursor: distance, ΔX, ΔY and angle.
+    const lines = [
+      `${$t('osnap.distance')} ${formatLength(reading.distance, dimSettings.units)}`,
+      `ΔX ${formatLength(reading.dx, dimSettings.units)} · ΔY ${formatLength(reading.dy, dimSettings.units)} · ${reading.angle.toFixed(1).replace('.', $locale === 'pt' ? ',' : '.')}°`,
+    ];
+    ctx.font = '11px sans-serif';
+    const boxW = Math.max(...lines.map(l => ctx.measureText(l).width)) + 12, boxH = lines.length * 15 + 8;
+    const bx = Math.min(width - boxW - 4, e.x + 16), by = Math.min(height - boxH - 4, e.y + 16);
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+    ctx.beginPath(); ctx.roundRect(bx, by, boxW, boxH, 6); ctx.fill();
+    ctx.fillStyle = '#f8fafc'; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+    lines.forEach((line, i) => ctx.fillText(line, bx + 6, by + 5 + i * 15));
+  }
+
+  /** AutoCAD-style snap marker (square endpoint, triangle midpoint, ⊥, hourglass nearest, circle center). */
+  function drawSnapMarker() {
+    if (!osnapHit?.kind) return;
+    const p = worldToScreen(osnapHit.point.x, osnapHit.point.y), r = 6;
+    ctx.save();
+    ctx.lineWidth = 2; ctx.strokeStyle = '#d97706';
+    ctx.beginPath();
+    switch (osnapHit.kind) {
+      case 'endpoint': case 'axis': ctx.rect(p.x - r, p.y - r, 2 * r, 2 * r); break;
+      case 'midpoint': ctx.moveTo(p.x, p.y - r); ctx.lineTo(p.x + r, p.y + r); ctx.lineTo(p.x - r, p.y + r); ctx.closePath(); break;
+      case 'perpendicular': ctx.moveTo(p.x - r, p.y - r); ctx.lineTo(p.x - r, p.y + r); ctx.lineTo(p.x + r, p.y + r); ctx.moveTo(p.x - r, p.y); ctx.lineTo(p.x, p.y); ctx.lineTo(p.x, p.y + r); break;
+      case 'center': ctx.arc(p.x, p.y, r, 0, Math.PI * 2); break;
+      default: ctx.moveTo(p.x - r, p.y - r); ctx.lineTo(p.x + r, p.y - r); ctx.lineTo(p.x - r, p.y + r); ctx.lineTo(p.x + r, p.y + r); ctx.closePath();
+    }
+    ctx.stroke();
+    const label = $t(`osnap.${osnapHit.kind}` as const);
+    ctx.font = '11px sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    const w = ctx.measureText(label).width + 8;
+    ctx.fillStyle = '#fef3c7'; ctx.fillRect(p.x + r + 4, p.y - r - 16, w, 15);
+    ctx.fillStyle = '#78350f'; ctx.fillText(label, p.x + r + 8, p.y - r - 8.5);
+    ctx.restore();
   }
 
   function drawPersistedMeasurements(floor: Floor) {
@@ -790,7 +845,7 @@
 
   function drawAnnotationPreview() {
     if (!annotationStart) return;
-    const end = mousePos;
+    const end = osnapHit?.point ?? mousePos;
     const offset = 40;
     const dx = end.x - annotationStart.x, dy = end.y - annotationStart.y;
     const len = Math.hypot(dx, dy);
@@ -1002,18 +1057,21 @@
     // Ticks
     const worldLeft = screenToWorld(R, 0).x;
     const worldRight = screenToWorld(width, 0).x;
-    const startTick = Math.floor(worldLeft / minorStep) * minorStep;
+    // Ticks are counted, not accumulated, so 0.4 cm steps never drift off the major ticks.
+    const firstTick = Math.floor(worldLeft / minorStep);
+    const midEvery = minorDiv >= 4 && minorDiv % 2 === 0 ? minorDiv / 2 : 0;
 
     ctx.fillStyle = '#6b7280';
     ctx.font = `${fontSize}px sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'top';
 
-    for (let wx = startTick; wx <= worldRight; wx += minorStep) {
+    for (let i = firstTick; i * minorStep <= worldRight; i++) {
+      const wx = i * minorStep;
       const sx = worldToScreen(wx, 0).x;
       if (sx < R) continue;
-      const isMajor = Math.abs(wx % tickStep) < 0.01;
-      const isMid = !isMajor && Math.abs(wx % (tickStep / 2)) < 0.01 && minorDiv >= 4;
+      const isMajor = i % minorDiv === 0;
+      const isMid = !isMajor && midEvery > 0 && i % midEvery === 0;
       const tickH = isMajor ? R * 0.7 : isMid ? R * 0.45 : R * 0.25;
 
       // Highlight origin tick
@@ -1042,16 +1100,17 @@
 
     const worldTop = screenToWorld(0, R).y;
     const worldBottom = screenToWorld(0, height).y;
-    const startTickY = Math.floor(worldTop / minorStep) * minorStep;
+    const firstTickY = Math.floor(worldTop / minorStep);
 
     ctx.textAlign = 'right';
     ctx.textBaseline = 'middle';
 
-    for (let wy = startTickY; wy <= worldBottom; wy += minorStep) {
+    for (let i = firstTickY; i * minorStep <= worldBottom; i++) {
+      const wy = i * minorStep;
       const sy = worldToScreen(0, wy).y;
       if (sy < R) continue;
-      const isMajor = Math.abs(wy % tickStep) < 0.01;
-      const isMid = !isMajor && Math.abs(wy % (tickStep / 2)) < 0.01 && minorDiv >= 4;
+      const isMajor = i % minorDiv === 0;
+      const isMid = !isMajor && midEvery > 0 && i % midEvery === 0;
       const tickH = isMajor ? R * 0.7 : isMid ? R * 0.45 : R * 0.25;
 
       const isOrigin = Math.abs(wy) < 0.01;
@@ -1690,6 +1749,7 @@
     if (layerVis.annotations && floor) drawAnnotations(floor);
     // Annotation preview
     if (annotating && annotationStart) drawAnnotationPreview();
+    if (measuring || annotating) drawSnapMarker();
     // Text annotations
     if (layerVis.textAnnotations && floor) drawTextAnnotations(floor);
 
@@ -2300,13 +2360,13 @@
     }
 
     if (measuring) {
-      placeMeasurementPoint(wp);
+      placeMeasurementPoint(osnapPoint(wp, measureStart).point);
       return;
     }
 
     // Annotation tool: click first point, then second point
     if (annotating) {
-      const snapped = magneticSnap(wp);
+      const snapped = osnapPoint(wp, annotationStart).point;
       if (!annotationStart) {
         annotationStart = { x: snapped.x, y: snapped.y };
       } else {
@@ -3036,9 +3096,10 @@
       marqueeEnd = { ...mousePos };
     }
 
-    if (measuring && measureStart) {
-      measureEnd = { ...mousePos };
-    }
+    if (measuring || annotating) {
+      osnapHit = osnapPoint(mousePos, measuring ? measureStart : annotationStart);
+      if (measuring && measureStart) measureEnd = { ...osnapHit.point };
+    } else osnapHit = null;
   }
 
   function onMouseUp(e: MouseEvent) {
@@ -3294,10 +3355,13 @@
     return endPt;
   }
 
+  /** Typed wall length, in the unit the plan shows: 3.5 is 3,50 m when lengths are in metres. */
   function typedWallLengthCm(): number | null {
     const v = parseFloat(typedWallLength);
     if (!isFinite(v) || v <= 0) return null;
-    return dimSettings.units === 'imperial' ? v * 2.54 : v;
+    if (dimSettings.units === 'imperial') return v * 2.54;
+    const unit = dimSettings.lengthUnit;
+    return unit === 'm' ? v * 100 : unit === 'mm' ? v / 10 : v;
   }
 
   /** Override the wall end point to the exact typed length along the current direction. */
@@ -3326,13 +3390,23 @@
     }
     if (isControlKey(e)) return;
     shiftDown = e.shiftKey;
+    if (e.key === 'F3' && (measuring || annotating)) {
+      e.preventDefault();
+      osnapOn = !osnapOn;
+      osnapHit = osnapPoint(mousePos, measuring ? measureStart : annotationStart);
+      markDirty();
+      return;
+    }
     if (e.code === 'Space') { spaceDown = true; e.preventDefault(); return; }
 
     // Exact-length entry while drawing a wall (issue #6):
     // type a number, then Enter places the wall at exactly that length.
     if (currentTool === 'wall' && wallStart && !editingTextAnnotationId && !e.metaKey && !e.ctrlKey) {
-      if (/^[0-9.]$/.test(e.key)) {
-        typedWallLength += e.key;
+      if (/^[0-9.,]$/.test(e.key)) {
+        // A decimal comma (3,5) works like a point.
+        const char = e.key === ',' ? '.' : e.key;
+        if (char === '.' && typedWallLength.includes('.')) { e.preventDefault(); return; }
+        typedWallLength += char;
         markDirty();
         e.preventDefault();
         return;
@@ -3658,7 +3732,7 @@
     // Keep right-click measurement available alongside clicks and taps.
     if (measuring) {
       const rect = canvas.getBoundingClientRect();
-      placeMeasurementPoint(screenToWorld(e.clientX - rect.left, e.clientY - rect.top));
+      placeMeasurementPoint(osnapPoint(screenToWorld(e.clientX - rect.left, e.clientY - rect.top), measureStart).point);
       return;
     }
 
@@ -4052,7 +4126,7 @@
   <div style:--visible-bottom={`${zoomControlsBottom}px`} class="absolute bottom-2 right-2 max-md:bottom-[calc(var(--visible-bottom)+3rem)] max-md:left-2 max-md:overflow-x-auto max-md:min-h-12 max-md:items-center max-md:whitespace-nowrap max-md:[&>*]:shrink-0 bg-white/80 rounded px-2 py-1 text-xs text-gray-500 flex gap-3">
     {#if detectedRooms.length > 0}
       <span>{$t(detectedRooms.length === 1 ? 'canvasStatus.roomsOne' : 'canvasStatus.roomsMany', { count: detectedRooms.length })}</span>
-      <span>{formatArea(detectedRooms.reduce((s, r) => s + r.area, 0), $projectSettings.units)}</span>
+      <span>{formatArea(detectedRooms.reduce((s, r) => s + (currentFloor ? roomDisplayArea(r, currentFloor, $projectSettings.areaBasis) : r.area), 0), $projectSettings.units)}</span>
       <span class="text-gray-300">|</span>
     {/if}
     {#if currentFloor}

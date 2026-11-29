@@ -31,12 +31,16 @@ function deviceLocale(): Locale {
   } catch { return 'en'; }
 }
 
-/** Run after hydration; SSR and the first client render always agree on English. */
-export function initializeLocale() {
+/** The language the app will start in: a saved choice wins, otherwise the device language. */
+export function preferredLocale(): Locale {
   let saved: unknown;
   try { saved = localStorage.getItem('o3d_locale'); } catch { /* Storage can be disabled. */ }
-  // A saved choice wins; otherwise follow the device language (Portuguese or English).
-  locale.set(isLocale(saved) ? saved : deviceLocale());
+  return isLocale(saved) ? saved : deviceLocale();
+}
+
+/** Run after hydration; SSR and the first client render always agree on English. */
+export function initializeLocale() {
+  locale.set(preferredLocale());
 }
 
 /** Svelte's $t subscription updates labels without remounting dialogs or inputs. */

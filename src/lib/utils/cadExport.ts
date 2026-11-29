@@ -1,4 +1,6 @@
 import { drawEntourageDxf } from './entourageDxf';
+import { roomDisplayArea } from './roomArea';
+import { wallLabelText } from './export';
 import type { Locale } from '$lib/i18n';
 import { furnitureName, customModelName } from '$lib/i18n/furnitureNames';
 import { getEntourageDef } from './entourageCatalog';
@@ -85,7 +87,7 @@ export function exportDXF(project: Project, language: Locale = 'en', visibility:
     const c = roomLabelPosition(room, poly, holes[index]);
     // Y is flipped in screen coords vs CAD coords
     d.drawText(c.x, -c.y, 8, 0, cadText(room.name), 'center', 'middle');
-    d.drawText(c.x, -c.y - 12, 5, 0, `${formatArea(room.area, get(projectSettings).units)}`, 'center', 'middle');
+    d.drawText(c.x, -c.y - 12, 5, 0, `${formatArea(roomDisplayArea(room, floor), get(projectSettings).units)}`, 'center', 'middle');
   }
 
   // One continuous outline per wall run, separated by openings.
@@ -118,7 +120,7 @@ export function exportDXF(project: Project, language: Locale = 'en', visibility:
     const mx = midpoint.x;
     const my = -midpoint.y;
     const angle = Math.atan2(-(w.end.y - w.start.y), w.end.x - w.start.x) * (180 / Math.PI);
-    d.drawText(mx, my, 5, angle, `${len} cm`, 'center', 'bottom');
+    d.drawText(mx, my, 5, angle, cadText(wallLabelText(w, floor.walls)), 'center', 'bottom');
   }
 
   for (const note of floor.annotations ?? []) {

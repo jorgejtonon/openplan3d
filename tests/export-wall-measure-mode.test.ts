@@ -92,7 +92,7 @@ it('keeps the faceted centreline length of a curved wall in edge mode', async ()
   walls[0].curvePoint = { x: 200, y: -600 };
   const curved = wallPlanDimension(walls[0]);
   expect(curved.length).toBeGreaterThan(740); expect(curved.length).toBeLessThan(760);
-  expect(wallDimensionLabel(walls[0], walls, 'edge')).toEqual(curved);
+  expect(wallDimensionLabel(walls[0], walls, 'edge')).toMatchObject(curved);
   const expected = ['285 cm', '285 cm', '385 cm', `${curved.length} cm`].sort();
   expect(await exportedLabels(project)).toEqual({ svg: expected, png: expected, pdf: expected });
 });
@@ -100,10 +100,10 @@ it('keeps the faceted centreline length of a curved wall in edge mode', async ()
 it('centres the edge-mode label on the clear span and ignores collinear continuations', () => {
   const [first, second] = rectangleWalls();
   const continuation: Wall = { ...second, id: 'next', start: { x: 400, y: 0 }, end: { x: 800, y: 0 } };
-  expect(wallDimensionLabel(first, [first, second], 'centerline')).toEqual({ length: 400, point: { x: 200, y: -8 } });
+  expect(wallDimensionLabel(first, [first, second], 'centerline')).toMatchObject({ length: 400, exact: 400, point: { x: 200, y: -8 } });
   // Only the shared corner is inset by 7.5 cm: 392.5 cm centred at x = 196.25
-  expect(wallDimensionLabel(first, [first, second], 'edge')).toEqual({ length: 393, point: { x: 196.25, y: -8 } });
-  expect(wallDimensionLabel(first, [first, continuation], 'edge')).toEqual({ length: 400, point: { x: 200, y: -8 } });
+  expect(wallDimensionLabel(first, [first, second], 'edge')).toMatchObject({ length: 393, exact: 392.5, point: { x: 196.25, y: -8 } });
+  expect(wallDimensionLabel(first, [first, continuation], 'edge')).toMatchObject({ length: 400, exact: 400, point: { x: 200, y: -8 } });
 });
 
 it('writes the edge-mode SVG label at the clear-span midpoint of the wall', async () => {

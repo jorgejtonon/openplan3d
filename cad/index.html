@@ -85,6 +85,7 @@
       <header>
         <a class="back" href="../" title="Voltar ao OpenPlan3D">← <span class="label-long">OpenPlan3D</span></a>
         <span id="fileName">Visualizador DWG/DXF</span>
+        <button class="btn" id="unitBtn" type="button" disabled title="Unidade do desenho e casas decimais das medidas" aria-label="Unidade do desenho">un.</button>
         <button class="btn icon" id="fullBtn" type="button" title="Tela cheia: esconde a barra do celular" aria-label="Tela cheia"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
         <button class="btn" id="newBtn" type="button">Novo</button>
         <button class="btn" id="openBtn" type="button">Abrir</button>
@@ -136,6 +137,41 @@
         <div class="dlg-foot">
           <button class="btn" value="cancel" type="submit" formnovalidate>Cancelar</button>
           <button class="btn primary" id="newGo" type="button">Criar</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="unitDialog" aria-labelledby="unitTitle">
+      <form method="dialog" class="dlg" id="unitForm">
+        <div class="dlg-head">
+          <h2 id="unitTitle">Unidade do desenho</h2>
+          <p>Em que unidade o desenho foi feito: 1 unidade do arquivo vale 1 metro, 1 centímetro ou 1 milímetro. Vale para medir, cotar, ver propriedades e plotar.</p>
+        </div>
+        <div class="dlg-body">
+          <div class="grid">
+            <label class="f">Unidade
+              <select name="unit" id="unitSelect">
+                <option value="m">Metros (m)</option>
+                <option value="cm">Centímetros (cm)</option>
+                <option value="mm">Milímetros (mm)</option>
+              </select>
+            </label>
+            <label class="f">Casas decimais
+              <select name="precision" id="precisionSelect">
+                <option value="auto">Automático (centímetro)</option>
+                <option value="0">0</option>
+                <option value="1">1</option>
+                <option value="2">2</option>
+                <option value="3">3</option>
+                <option value="4">4</option>
+              </select>
+            </label>
+          </div>
+          <div id="unitInfo" class="status info"></div>
+        </div>
+        <div class="dlg-foot">
+          <button class="btn" value="cancel" type="submit" formnovalidate>Cancelar</button>
+          <button class="btn primary" id="unitGo" type="button">Aplicar</button>
         </div>
       </form>
     </dialog>

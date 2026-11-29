@@ -1,5 +1,5 @@
-import { AcApDocManager, AcApSettingManager, AcEdOpenMode, acedApplyUiTheme, eventBus, type AcApOpenDatabaseOptions } from '@mlightcad/cad-simple-viewer';
-import { AcDbDatabaseConverterManager, AcDbFileType, AcGeBox2d } from '@mlightcad/data-model';
+import { AcApDocManager, AcApSettingManager, AcEdOpenMode, acedApplyUiTheme, eventBus, refreshMeasurementValueLabels, setMeasurementUnitOverride, type AcApOpenDatabaseOptions } from '@mlightcad/cad-simple-viewer';
+import { AcDbDatabaseConverterManager, AcDbFileType, AcDbMText, AcDbText, AcGeBox2d, type AcDbDatabase } from '@mlightcad/data-model';
 import { AcDbLibreDwgConverter } from '@mlightcad/libredwg-converter';
 import { acuiRegisterSimpleUiPlugin } from '@mlightcad/cad-simple-ui-plugin/register';
 import { emptyTitleBlock, type TitleBlockData, type SheetFormat, type SheetOrientation } from '$lib/utils/sheetFrame';
@@ -12,6 +12,7 @@ import { registerEditorCommands } from './commands/register';
 import { draftingToolbarItems } from './toolbar';
 import { dwgWriterAvailable, dxfToDwg } from './dwgWriter';
 import { installPropertiesPanel, keepDraft, loadDraft, setupForScale, templateFor, type NewUnit } from './workspace';
+import { decideDrawingUnit, INSUNITS, measurePrecision, setPrecisionChoice, UNIT_LABEL, unitOfInsunits, type DrawingUnit } from './units';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const container = $<HTMLDivElement>('cad-container');
@@ -124,6 +125,7 @@ function onDocumentShown() {
   emptyState.classList.add('hide');
   setDrawingActions(true);
   extentsCache = null;
+  if (unitsDb !== doc.database) settleUnits(doc.database);
   props.bind();
   props.refresh();
   // A draft of the drawing is kept on the device while it is edited.
@@ -135,6 +137,83 @@ function onDocumentShown() {
     });
   }
 }
+
+/* ------------------------------ Drawing units ------------------------------ */
+
+const unitBtn = $<HTMLButtonElement>('unitBtn');
+const unitDialog = $<HTMLDialogElement>('unitDialog');
+const unitSelect = $<HTMLSelectElement>('unitSelect');
+const precisionSelect = $<HTMLSelectElement>('precisionSelect');
+const unitInfo = $<HTMLDivElement>('unitInfo');
+/** The drawing whose units were settled, and what its file said (INSUNITS) before any change. */
+let unitsDb: AcDbDatabase | null = null;
+let declaredInsunits = 0;
+let unitReason = '';
+/** Shown with the "opened" message, which would otherwise replace it. */
+let unitNotice = '';
+
+/** Text heights of the model space (a sample is plenty), the evidence for the real unit. */
+function textHeights(db: AcDbDatabase): number[] {
+  const heights: number[] = [];
+  const table = db.tables.blockTable;
+  let seen = 0;
+  for (const entity of table.modelSpace.newIterator()) {
+    if (++seen > 50000 || heights.length >= 2000) break;
+    if (entity instanceof AcDbText || entity instanceof AcDbMText) {
+      const h = (entity as { height: number }).height;
+      if (Number.isFinite(h) && h > 0) heights.push(h);
+    }
+  }
+  return heights;
+}
+
+/** Measurements, dimensions and the properties line follow the drawing unit and precision. */
+function applyUnits(db: AcDbDatabase, unit: DrawingUnit) {
+  if (db.insunits !== INSUNITS[unit]) db.insunits = INSUNITS[unit];
+  // Decimal lengths at the chosen precision: AutoCAD's LUPREC is often 0 in templates ("~2").
+  setMeasurementUnitOverride({ lunits: 2, luprec: measurePrecision(unit) });
+  const view = AcApDocManager.instance?.curView;
+  try { if (view) refreshMeasurementValueLabels(view as never, db); } catch { /* no measurements yet */ }
+  unitBtn.textContent = unit;
+  unitBtn.disabled = false;
+  unitBtn.title = `Desenho em ${UNIT_LABEL[unit]}, ${measurePrecision(unit)} casas decimais. Toque para mudar.`;
+  props.refresh();
+}
+
+/** Once per drawing: trust the file's unit unless its texts and size contradict it. */
+function settleUnits(db: AcDbDatabase) {
+  unitsDb = db;
+  declaredInsunits = db.insunits ?? 0;
+  const box = currentExtents('all');
+  const extent = box ? Math.max(box.max.x - box.min.x, box.max.y - box.min.y) : 0;
+  const decision = decideDrawingUnit({ insunits: declaredInsunits, textHeights: textHeights(db), extent });
+  unitReason = decision.reason;
+  applyUnits(db, decision.unit);
+  unitNotice = decision.corrected ? `${decision.reason} Medindo em ${UNIT_LABEL[decision.unit]}; para mudar, toque em "${decision.unit}" no topo.` : '';
+}
+
+unitBtn.addEventListener('click', () => {
+  const db = AcApDocManager.instance?.curDocument?.database;
+  if (!db) return;
+  const unit = unitOfInsunits(db.insunits) ?? 'mm';
+  unitSelect.value = unit;
+  precisionSelect.value = String((precisionSelect.dataset.choice ?? 'auto'));
+  const declared = unitOfInsunits(declaredInsunits);
+  unitInfo.textContent = (unitReason || (declared ? `O arquivo diz ${UNIT_LABEL[declared]}.` : 'O arquivo não diz a unidade.'))
+    + ' Ao salvar, o arquivo passa a dizer a unidade escolhida aqui.';
+  unitDialog.showModal();
+});
+$('unitGo').addEventListener('click', () => {
+  const db = AcApDocManager.instance?.curDocument?.database;
+  if (!db) return;
+  const choice = precisionSelect.value;
+  precisionSelect.dataset.choice = choice;
+  setPrecisionChoice(choice === 'auto' ? null : Number(choice));
+  const unit = unitSelect.value as DrawingUnit;
+  applyUnits(db, unit);
+  unitDialog.close();
+  toast(`Medidas em ${UNIT_LABEL[unit]}, ${measurePrecision(unit)} casas decimais.`, 'ok', 3000);
+});
 
 /** Main-drawing extents are worked out in the background; a plot waits for them. */
 async function extentsReady() {
@@ -191,7 +270,12 @@ async function openBuffer(name: string, content: () => Promise<ArrayBuffer>, don
   opening = true;
   try {
     const ok = await AcApDocManager.instance.openDocument(name, await content(), openOptions()).finally(() => { opening = false; });
-    if (ok) { onDocumentShown(); if (zoom) zoomToDrawing(); toast(done, 'ok', 2500); focusCommandLine(); }
+    if (ok) {
+      onDocumentShown(); if (zoom) zoomToDrawing();
+      toast(unitNotice ? `${done} ${unitNotice}` : done, unitNotice ? 'info' : 'ok', unitNotice ? 12000 : 2500);
+      unitNotice = '';
+      focusCommandLine();
+    }
     else openFailed();
     return ok;
   } catch (error) {

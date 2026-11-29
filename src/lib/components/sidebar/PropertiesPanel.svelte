@@ -1,4 +1,7 @@
 <script lang="ts">
+  import { roomDisplayArea } from '$lib/utils/roomArea';
+  import { wallFaceLengths } from '$lib/utils/osnap';
+  import { wallDimensionLabel } from '$lib/utils/wallDimensionLabel';
   import { wallMaterialLabels } from '$lib/i18n/wallMaterialLabels';
   import { entourageLabels } from '$lib/i18n/entourageLabels';
   import { roomTypeLabels, roomColorLabels, floorGroupLabels, floorMaterialLabels } from '$lib/i18n/roomPropertyLabels';
@@ -376,6 +379,15 @@
         <input type="text" value={displayValue(wallLength)} onblur={onWallLength} onkeydown={(event) => { if (event.key === 'Enter') event.currentTarget.blur(); }} class="w-full px-2 py-1 border border-gray-200 rounded text-sm" />
       </label>
       <p class="text-xs text-gray-500">{$t('wallProperties.entryHelp', { unit: unitLabel() })}</p>
+      {#if floor && !selectedWall.curvePoint}
+        {@const faces = wallFaceLengths(selectedWall, floor)}
+        <!-- What a tape measure reads: each face between the corners, and the clear span. -->
+        <dl class="grid grid-cols-[auto_1fr] gap-x-2 gap-y-0.5 rounded bg-gray-50 px-2 py-1.5 text-xs text-gray-600" data-testid="wall-face-lengths">
+          <dt>{$t('wallProperties.faces')}</dt><dd class="text-right font-medium text-gray-800">{formatLength(Math.min(faces.left, faces.right), settings.units)} · {formatLength(Math.max(faces.left, faces.right), settings.units)}</dd>
+          <dt>{$t('wallProperties.clearSpan')}</dt><dd class="text-right font-medium text-gray-800">{formatLength(wallDimensionLabel(selectedWall, floor.walls, 'edge').exact, settings.units)}</dd>
+          <dt>{$t('wallProperties.axis')}</dt><dd class="text-right text-gray-700">{formatLength(wallLength, settings.units)}</dd>
+        </dl>
+      {/if}
       <label class="block">
         <span class="text-xs text-gray-500">{$t('wallProperties.fixed')}</span>
         <select bind:value={fixedEndpoint} class="w-full px-2 py-1 border border-gray-200 rounded text-sm">
@@ -808,7 +820,7 @@
       </label>
       <div>
         <span class="text-xs text-gray-500">{$t('roomProperties.area')}</span>
-        <p class="text-sm text-gray-700">{formatArea(selectedRoom.area, settings.units)}</p>
+        <p class="text-sm text-gray-700">{formatArea(floor ? roomDisplayArea(selectedRoom, floor, settings.areaBasis) : selectedRoom.area, settings.units)}</p>
       </div>
       <!-- Room Color -->
       <label class="flex items-center gap-2 text-sm text-gray-700">

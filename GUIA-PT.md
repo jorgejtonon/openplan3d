@@ -35,12 +35,14 @@ Na tela de projetos, toque em **Visualizador DWG/DXF**. Dá para começar um **N
 **Barra de ferramentas (embaixo, no celular):**
 - **Desenho:** linha, polilinha, retângulo, círculo, arco, polígono, elipse, spline, hachura, texto, texto multilinha, linha de construção e ponto.
 - **Editar:** mover, copiar, girar, espelhar, escala, paralela, **aparar**, **estender**, **concordar** (raio; 0 fecha o canto), **chanfrar**, **esticar**, **matriz** (retangular e polar), explodir, unir, quebrar, copiar propriedades, apagar, desfazer e refazer.
-- **Cotar:** linear, alinhada, contínua, raio, diâmetro e angular, com vírgula decimal (mm sem casas, cm com 1, m com 2), e editar texto.
+- **Cotar:** linear, alinhada, contínua, raio, diâmetro e angular, com vírgula decimal (precisão de 1 cm por padrão: mm sem casas, cm com 1, m com 2), e editar texto.
 - **Zoom, Buscar, Medir e Camadas** continuam como antes.
 
 **Como usar no celular:** toque no comando e siga a mensagem que aparece embaixo. Para marcar pontos com precisão, segure o dedo meio segundo: aparece uma mira que se prende às pontas e cruzamentos. Medidas exatas podem ser digitadas na linha de comando, como `0,0`, depois `5,0` (em metros, uma parede de 5 m). Os atalhos do AutoCAD também funcionam (TR, EX, F, MI, SC, S, X, J, BR, AR, DLI, DAL, DCO, DRA, DDI, DAN, DT, ED, MA), assim como os nomes em português (APARAR, ESTENDER, CONCORDAR...).
 
-**Propriedades:** ao tocar num objeto aparece um painel com o tipo, o comprimento e a área. Por ele dá para trocar a camada, a cor e a espessura.
+**Unidade do desenho (botão `m` / `cm` / `mm` no topo):** muitos DWGs de topografia e loteamento são desenhados em metros, mas o arquivo diz "milímetros" (herança do modelo do AutoCAD) ou não diz nada. Ao abrir, o visualizador confere a altura dos textos e o tamanho do desenho; se não baterem com o que o arquivo diz, passa a medir na unidade certa e avisa embaixo ("O arquivo diz milímetros, mas … indicam metros"). Pelo botão no topo dá para escolher a unidade e as casas decimais. Isso vale para **Medir**, cotas, propriedades e plotagem. Ao salvar, o arquivo passa a dizer a unidade escolhida.
+
+**Propriedades:** ao tocar num objeto aparece um painel com o tipo, o comprimento e a área, com a unidade (em desenhos em cm ou mm, a área aparece também em m²). Por ele dá para trocar a camada, a cor e a espessura.
 
 **Rascunho automático:** o desenho em edição fica guardado no aparelho alguns segundos após cada mudança e quando o app vai para o fundo. Se o celular fechar o app, a tela inicial oferece **Recuperar rascunho**.
 
@@ -55,9 +57,22 @@ Na tela de projetos, toque em **Visualizador DWG/DXF**. Dá para começar um **N
 - Escala exata de 1:1 a 1:10.000, ou automática.
 - Área: o que está na tela, o desenho principal ou tudo.
 - Saída em preto ou com as cores do desenho, com espessuras de linha e o **mesmo carimbo** da prancha técnica.
-- Desenhos sem unidade são lidos em milímetros; se a planta estiver em metros, escolha **Metros** em "Unidade do desenho".
+- A plotagem usa a unidade do botão do topo (veja acima). Se ainda assim a escala sair errada, escolha a unidade em "Unidade do desenho" na janela de plotagem.
 
 > Imprima sempre em **100% (tamanho real)** e confira na escala gráfica da folha.
+
+### 5. Medidas como na obra (padrão ABNT)
+Com o app em português, as plantas seguem o costume brasileiro (dá para mudar em **Configurações → Cotas**):
+- **Cotas das paredes pelo vão livre** (de face a face), que é o que a trena mede. Uma sala de 4,00 m livres com paredes de 15 cm aparece **4,00 m**, não 4,15 m (eixo) nem 4,30 m (por fora).
+- **Área útil** nos ambientes (piso entre as faces das paredes). A sala acima tem **12,00 m²**, não 13,07 m² (área pelo eixo). O carimbo "ÁREA ÚTIL" da prancha usa o mesmo cálculo.
+- **Metros com 2 casas e vírgula** (4,00 m). Em **Configurações → Cotas** dá para escolher m, cm ou mm e a precisão (10 cm, 1 cm, 1 mm ou 0,1 mm).
+- Ao selecionar uma parede, o painel mostra o comprimento de cada **face**, o **vão livre** e o **eixo**.
+
+**Medir (M) e Cotar (N) com precisão de CAD:** os pontos "grudam" nos cantos das faces, nos batentes de portas e janelas, nos pontos médios, na perpendicular e na face mais próxima, com o símbolo do AutoCAD (quadrado = canto, triângulo = meio, ⊥ = perpendicular). Segure **Shift** para medir reto (horizontal ou vertical), como o ORTHO do AutoCAD. **F3** liga e desliga a precisão. Ao lado do cursor aparecem a distância, ΔX, ΔY e o ângulo.
+
+Ao desenhar parede, o comprimento digitado está na unidade da planta: com metros, digite `3,5` e Enter para 3,50 m.
+
+> **Projetos trazidos do Planner 5D:** foram redesenhados a partir das imagens da tela, então as medidas são aproximadas (erros de alguns centímetros). Para projetos que vão para obra, confira as cotas principais com o Planner 5D ou com a trena e ajuste o comprimento da parede no painel.
 
 ## Instalar no Android: regras de 2026 no Brasil
 
